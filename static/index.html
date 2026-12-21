@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KnowFlow | RAG Knowledge Assistant</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fb;color:#172033;font:15px Arial,sans-serif}
+header{background:#172554;color:white;padding:24px max(5vw,20px)}header h1{margin:0 0 6px;font-size:27px}
+main{max-width:1000px;margin:26px auto;padding:0 18px;display:grid;grid-template-columns:320px 1fr;gap:18px}
+.card{background:white;border:1px solid #e3e8f2;border-radius:12px;padding:20px;box-shadow:0 4px 16px #1725540a}
+h2{font-size:18px;margin:0 0 14px}.muted{color:#64748b;font-size:13px;line-height:1.5}
+input,textarea,button{font:inherit;width:100%;padding:11px;border-radius:8px;border:1px solid #cbd5e1}
+textarea{min-height:100px;resize:vertical;margin:8px 0}
+button{background:#1d4ed8;color:white;border:0;font-weight:600;cursor:pointer;margin-top:8px}
+button:hover{background:#1e40af}.result{white-space:pre-wrap;line-height:1.6;background:#f8fafc;padding:14px;border-radius:8px;margin-top:14px}
+.item{padding:10px 0;border-bottom:1px solid #edf0f5}.item:last-child{border:0}
+#status{margin-top:10px;font-size:13px;color:#475569}.source{display:inline-block;background:#e0e7ff;color:#3730a3;padding:4px 8px;border-radius:20px;margin:5px 5px 0 0;font-size:12px}
+@media(max-width:760px){main{grid-template-columns:1fr}}
+</style></head>
+<body>
+<header><h1>KnowFlow</h1><div>AI-powered knowledge base and retrieval-grounded support assistant</div></header>
+<main>
+<section class="card">
+<input type="password" id="key" placeholder="API key (only if APP_API_KEY is set)" onchange="loadDocs();loadHistory()" style="margin-bottom:18px">
+<h2>1. Upload knowledge</h2>
+<p class="muted">Upload UTF-8 .txt or .md documents. KnowFlow splits them into overlapping chunks and indexes them for retrieval.</p>
+<input type="file" id="file" accept=".txt,.md">
+<button onclick="uploadDoc()">Upload document</button><div id="status"></div>
+<h2 style="margin-top:26px">Indexed documents</h2><div id="docs" class="muted">Loading...</div>
+</section>
+<section class="card">
+<h2>2. Ask your knowledge base</h2>
+<p class="muted">Ask a question. The app retrieves relevant passages and uses them as context. Add an OpenAI-compatible API key to enable generated answers; without it, a source-grounded excerpt answer is returned.</p>
+<textarea id="question" placeholder="Example: What is the company's leave policy?"></textarea>
+<button onclick="ask()">Ask question</button>
+<div id="answer"></div>
+<h2 style="margin-top:26px">Recent questions</h2><div id="history" class="muted">Loading...</div>
+</section>
+</main>
+<script>
+function api(url,opts={}){return fetch(url,{...opts,headers:{...opts.headers,'X-API-Key':document.getElementById('key').value}})}
+async function removeDoc(id){const r=await api('/api/documents/'+id,{method:'DELETE'});statusMsg(r.ok?'Document deleted.':(await r.json()).detail);loadDocs()}
+async function uploadDoc(){
+ const f=document.getElementById('file').files[0]; if(!f){statusMsg('Choose a .txt or .md file first.');return}
+ const fd=new FormData();fd.append('file',f);
+ statusMsg('Uploading and indexing...');
+ try{const r=await api('/api/documents',{method:'POST',body:fd});const d=await r.json();if(!r.ok)throw Error(d.detail||'Upload failed');statusMsg(`${d.message}: ${d.filename} (${d.chunks_created} chunks)`);loadDocs()}
+ catch(e){statusMsg(e.message)}
+}
+function statusMsg(t){document.getElementById('status').textContent=t}
+async function ask(){
+ const q=document.getElementById('question').value.trim();if(!q)return;
+ const box=document.getElementById('answer');box.innerHTML='<div class="muted">Searching documents...</div>';
+ try{const r=await api('/api/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q,top_k:4})});const d=await r.json();if(!r.ok)throw Error(d.detail||'Request failed');
+ box.innerHTML=`<div class="result"></div><div class="muted" style="margin-top:10px">${!d.retrieval_count?'No matching passage, LLM not called':!d.retrieval_count?'No matching passage, LLM not called':d.llm_enabled?'LLM-generated answer':'Extractive fallback (no LLM key configured)'}</div><div id="sources"></div>`;
+ box.querySelector('.result').textContent=d.answer;
+ document.getElementById('sources').innerHTML=d.sources.map(s=>`<span class="source">${escapeHtml(s.filename)} · score ${s.score}</span>`).join('')||'<p class="muted">No matching sources found.</p>';
+ loadHistory();
+ }catch(e){box.textContent=e.message}
+}
+function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function loadList(url,id,empty,row){const r=await api(url);const d=await r.json();document.getElementById(id).innerHTML=!r.ok?escapeHtml(d.detail):d.length?d.map(row).join(''):empty}
+function loadDocs(){return loadList('/api/documents','docs','No documents uploaded yet.',x=>`<div class="item"><b>${escapeHtml(x.filename)}</b><br>${x.chunks} chunks <button onclick="removeDoc(${x.id})">Delete</button></div>`)}
+function loadHistory(){return loadList('/api/history','history','No questions yet.',x=>`<div class="item"><b>${escapeHtml(x.question)}</b><br>${escapeHtml(x.sources||'No sources')}</div>`)}
+loadDocs();loadHistory();
+</script></body></html>
