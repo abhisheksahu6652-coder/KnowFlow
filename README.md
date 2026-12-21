@@ -2,6 +2,26 @@
 
 A locally runnable MVP demonstrating document ingestion, chunking, retrieval-augmented question answering, REST APIs, SQL persistence, and optional LLM API integration.
 
+**GitHub repository** — [KnowFlow](https://github.com/abhisheksahu6652-coder/KnowFlow)
+
+## System Architecture
+
+```mermaid
+flowchart TD
+    UI[Browser UI] --> API[FastAPI Backend]
+    API --> ING[Document Ingestion]
+    ING --> CH[Text Chunking]
+    CH --> DB[(SQLite)]
+    API --> RET[BM25 Retrieval]
+    DB --> RET
+    RET --> GEN[Answer Generation]
+    GEN --> LLM[Optional LLM API]
+    GEN --> FB[Extractive Fallback]
+    GEN --> API
+```
+
+Documents are split into overlapping chunks and stored in SQLite. Questions retrieve relevant chunks using BM25. The backend generates an answer with an optional LLM or returns source excerpts as a fallback.
+
 ## Features
 - Upload `.txt` and `.md` knowledge files (2 MB limit).
 - Split documents into overlapping chunks and persist them in SQLite.
